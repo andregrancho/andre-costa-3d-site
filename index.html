@@ -53,6 +53,13 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;height:100lvh;display:b
 #cartao .seguir{flex:none;margin-top:12px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);animation:dica 1.8s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){#intro .dica,#cartao .seguir{animation:none}}
 #cartao .meta{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--acc)}
+#cartao .psst{flex:none;align-self:flex-start;pointer-events:auto;margin-top:10px;padding:4px 0;background:none;border:0;font:600 13px Inter,system-ui,sans-serif;color:#f3d9b8;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+#cartao .psst[hidden]{display:none}
+#irFade{position:fixed;inset:0;background:#0d0b12;opacity:0;pointer-events:none;z-index:9;transition:opacity .8s ease .25s}
+#irFade.on{opacity:1;pointer-events:auto}
+#molEtiq{position:fixed;left:0;top:0;z-index:10;pointer-events:none;transform:translate(-50%,-120%);padding:7px 12px;border-radius:999px;background:rgba(22,17,30,.82);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .25s}
+#molEtiq.on{opacity:1}
+#molEtiq.meio{left:50%!important;top:50%!important;transform:translate(-50%,-50%)}
 @media (max-width:899px){#cartao{padding:12px 14px}#cartao h2{font-size:16.5px}#cartao p{font-size:13.5px;line-height:1.42}}
 #final{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translate(-50%,24px);width:min(560px,calc(100vw - 24px));background:rgba(22,17,30,.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.35);border-radius:18px;padding:22px 22px 16px;z-index:6;opacity:0;transition:opacity .9s,transform .9s;pointer-events:none;color:#fff}
 
@@ -157,7 +164,9 @@ html.ctAberto{overflow:hidden}
   </span>
 </div>
 
-<div id="cartao"><h2 id="cTit"></h2><div class="meta" id="cMeta"></div><p id="cTxt"></p><div class="seguir" id="cSeguir" aria-hidden="true"></div></div>
+<div id="cartao"><h2 id="cTit"></h2><div class="meta" id="cMeta"></div><p id="cTxt"></p><button class="psst" id="cPsst" hidden></button><div class="seguir" id="cSeguir" aria-hidden="true"></div></div>
+<div id="irFade"></div>
+<div id="molEtiq">Sail the Ria →</div>
 <div id="intro"><h1>Hi, I'm André.</h1>
 <p>Engineer from Aveiro, Portugal. I've built my career in real-time operations, from live sports data to remotely monitoring offshore wind turbines.</p>
 <p>Take a look around. Everything here says something about me.</p>
@@ -251,7 +260,7 @@ const telemovel = matchMedia('(max-width: 899px)').matches;
 // ---------- paragens (texto do cartão) ----------
 const PARAGENS = [   // textos aprovados a 17/11 (claude/textos-do-site.md)
   ["Hi, I'm André.", "Engineer from Aveiro, Portugal. I've built my career in real-time operations, from live sports data to remotely monitoring offshore wind turbines.\nTake a look around. Everything here says something about me.\nScroll to explore ↓"],
-  ["The ocean is where I reset.", "Surfing taught me to read conditions, stay calm when things change fast and commit when the right moment comes. I also taught surf lessons, which showed me how much I enjoy helping other people learn."],
+  ["The ocean is where I reset.", "Born and raised in Aveiro, where the lagoon meets the sea, I've always lived close to the water. Surfing taught me to read conditions, stay calm when things change fast and commit when the right moment comes. I also taught surf lessons, which showed me how much I enjoy helping other people learn."],
   ["Music and art keep me curious.", "They've always been part of my life. They push me to look at things from different angles and open new horizons, and that creativity follows me into every technical problem I work on."],
   ["Team player, since I was 4.", "I played basketball at Clube do Povo de Esgueira from age 4 to 18. Fourteen years of practices and games taught me what I still rely on at work: trust your teammates, communicate constantly and do your part when it counts."],
   ["Sportsbook Data Collector Analyst · Stats Perform · 2020–2023", "Live sports data for betting markets. I monitored events in real time, collecting and validating data where every second and every data point affects the odds.\nThat's where I learned to stay sharp under constant time pressure."],
@@ -741,6 +750,111 @@ function adicionarPrateleiras(raiz) {
   pousar(pilha, prat['10'], 0.68, 1, -Math.PI / 2);
   if (pilha) { const pl = planta(); const p = prat['10']; if (pl) { pl.scale.multiplyScalar(0.32); pl.position.set(p.x0 + (p.x1 - p.x0) * 0.68, p.y + 0.08, p.z); grupo.add(pl); } }
 }
+
+// ---------- moliceiro em miniatura numa prateleira na parede, ao lado da prancha: abre a página /ria (16/12) ----------
+// O modelo da /ria à escala 1:33 (~50 cm). Clicar (ou a linha "Psst…" no cartão do surf) leva a câmara até ao barco,
+// escurece o ecrã e abre /ria. Ao voltar ("Back to my room"), o site regressa à mesma paragem e a câmara afasta-se do barco.
+const MOL = { grupo: null, alvo: null, mats: [], centro: new THREE.Vector3(), vPos: new THREE.Vector3(), vAlvo: new THREE.Vector3(), hover: 0, sobre: false, indo: 0, volta: 0 };
+// Prateleira flutuante preta (igual às do quarto) na parede da esquerda, entre a prancha e o canto, a ~1,08 m;
+// em cima, o moliceiro da /ria em miniatura (1:33), de lado para o quarto. O modelo (/ria/moliceiro.glb, ~0,7 MB)
+// só se descarrega depois de o quarto estar pronto e fica em cache para a página da Ria.
+function adicionarMoliceiro(raiz) {
+  const g = new THREE.Group(); g.name = 'Moliceiro_Prateleira';
+  const preto = new THREE.MeshStandardMaterial({ color: 0x161514, roughness: 0.55, metalness: 0.1 });   // como as prateleiras da janela
+  const TOPO = 1.08, FUNDO = 0.17, ESP = 0.03, COMP = 0.5;
+  const prat = new THREE.Mesh(new THREE.BoxGeometry(FUNDO, ESP, COMP), preto);
+  prat.position.set(FUNDO / 2, TOPO - ESP / 2, 0); prat.castShadow = prat.receiveShadow = true; g.add(prat);
+  g.position.set(-1.7 + 0.002, 0, 3.22);                       // encostada à parede (x = -1.7), centrada entre a prancha (z 2.94) e o canto (z 3.5)
+  raiz.add(g); MOL.grupo = g; MOL.topo = TOPO; MOL.fundo = FUNDO;
+}
+async function carregarMoliceiroMini() {
+  if (!MOL.grupo) return;
+  let bin;
+  const noSite = /(^|\.)andregranchocosta\.com$|\.vercel\.app$/.test(location.hostname);
+  try {
+    if (noSite) bin = await (await fetch('/ria/moliceiro.glb')).arrayBuffer();
+    else { const txt = await (await fetch('moliceiro.glb.b64.txt')).text(); bin = Uint8Array.from(atob(txt.trim()), c => c.charCodeAt(0)).buffer; }
+  } catch (e) { console.warn('moliceiro mini', e); return; }
+  const gl = await new Promise((ok, ko) => new GLTFLoader().parse(bin, '', ok, ko)).catch(e => { console.warn(e); return null; });
+  if (!gl) return;
+  const b = gl.scene;
+  b.traverse(o => {
+    if (o.name.startsWith('Moliceiro_Mastro')) o.visible = false;
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    if (o.material.name === 'Mol_Banco') { o.material.color.set(0x4a2c1a); o.material.roughness = 0.8; }
+    if (o.material.emissive && !MOL.mats.includes(o.material)) { o.material.emissive.set(0xff8a3d); o.material.emissiveIntensity = 0; MOL.mats.push(o.material); }
+  });
+  const ESC = 0.03;                                            // 1:33 → ~50 cm de comprimento
+  b.scale.setScalar(ESC);
+  const caixa = new THREE.Box3().setFromObject(b), cc = caixa.getCenter(new THREE.Vector3());
+  const barco = new THREE.Group(); barco.add(b);
+  b.position.set(-cc.x, MOL.topo - caixa.min.y + 0.001, -cc.z);
+  barco.position.x = MOL.fundo / 2;
+  barco.rotation.y = Math.PI / 2;                              // ao longo da parede, de lado para o quarto, proa para a prancha
+  MOL.grupo.add(barco);
+  // alvo invisível para o clique: barco + prateleira
+  const tam = caixa.getSize(new THREE.Vector3());
+  const alvo = new THREE.Mesh(new THREE.BoxGeometry(tam.x * 1.08, tam.y + 0.1, 0.24), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  alvo.position.y = MOL.topo + tam.y / 2 - 0.04; barco.add(alvo); MOL.alvo = alvo;
+  MOL.grupo.updateWorldMatrix(true, true);
+  MOL.grupo.localToWorld(MOL.centro.set(MOL.fundo / 2, MOL.topo + tam.y * 0.35, 0));
+  // vista de perto para a passagem: do lado do quarto, um pouco acima do barco
+  MOL.vAlvo.copy(MOL.centro);
+  MOL.vPos.copy(MOL.centro).add(new THREE.Vector3(0.62, 0.1, -0.18));
+}
+// rato por cima / clique no moliceiro
+const rayM = new THREE.Raycaster(), ptM = new THREE.Vector2(), vEt = new THREE.Vector3();
+function noMoliceiro(cx, cy) {
+  if (!MOL.alvo || estado !== 'quarto' || MOL.indo || MOL.volta) return false;
+  ptM.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); rayM.setFromCamera(ptM, camera);
+  return rayM.intersectObject(MOL.alvo, false).length > 0;
+}
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const s = e.target === canvas && noMoliceiro(e.clientX, e.clientY);
+  if (s !== MOL.sobre) { MOL.sobre = s; canvas.style.cursor = s ? 'pointer' : ''; $('molEtiq').classList.toggle('on', s); }
+});
+canvas.addEventListener('click', e => { if (noMoliceiro(e.clientX, e.clientY)) irParaRia(); });
+function irParaRia() {
+  if (MOL.indo || estado !== 'quarto') return;
+  MOL.indo = performance.now(); MOL.sobre = false; canvas.style.cursor = ''; $('molEtiq').classList.remove('on');
+  try { sessionStorage.setItem('voltaRia', JSON.stringify({ y: scrollY, t: Date.now() })); } catch (e) {}
+  $('irFade').classList.add('on');
+  setTimeout(() => {
+    if (/(^|\.)andregranchocosta\.com$|\.vercel\.app$/.test(location.hostname)) location.href = '/ria';
+    else {                                                     // página de teste: não há /ria aqui; mostra o aviso e faz a volta
+      $('molEtiq').textContent = 'On the website this opens /ria'; $('molEtiq').classList.add('on', 'meio');
+      setTimeout(() => { $('molEtiq').classList.remove('on', 'meio'); $('molEtiq').textContent = 'Sail the Ria →'; voltarDaRia(); }, 1600);
+    }
+  }, 1150);
+}
+$('cPsst').textContent = matchMedia('(pointer:fine)').matches ? 'Psst… click the little boat' : 'Psst… tap the little boat';
+$('cPsst').addEventListener('click', irParaRia);
+function voltarDaRia() { MOL.indo = 0; MOL.volta = performance.now() + 150; $('irFade').classList.remove('on'); }
+// voltar com o botão "Back to my room" (o browser pode repor a página tal como estava, ainda escura)
+addEventListener('pageshow', e => { if (e.persisted && MOL.indo) voltarDaRia(); });
+// câmara: aproxima-se do barco na ida, afasta-se na volta; etiqueta segue o barco; brilho ao passar o rato
+function molPasso(dt, pos, alvo) {
+  if (!MOL.grupo) return;
+  let k = 0;
+  if (MOL.indo) k = suave((performance.now() - MOL.indo) / 1000 / 1.1);
+  else if (MOL.volta) { const t = (performance.now() - MOL.volta) / 1000 / 1.5; k = 1 - suave(t); if (t >= 1) MOL.volta = 0; }
+  if (k > 0 && MOL.alvo) { pos.lerp(MOL.vPos, k); alvo.lerp(MOL.vAlvo, k); }
+  MOL.hover += ((MOL.sobre ? 1 : 0) - MOL.hover) * Math.min(1, dt * 8);
+  for (const m of MOL.mats) m.emissiveIntensity = 0.22 * MOL.hover;
+  if (MOL.hover > 0.01) {
+    vEt.copy(MOL.centro); vEt.y += 0.14; vEt.project(camera);
+    const et = $('molEtiq'); et.style.left = ((vEt.x * 0.5 + 0.5) * innerWidth) + 'px'; et.style.top = ((-vEt.y * 0.5 + 0.5) * innerHeight) + 'px';
+  }
+}
+// voltar da /ria numa página nova (o browser não guardou a anterior): repor a paragem e afastar a câmara do barco
+let deVolta = null;
+try {
+  const v = JSON.parse(sessionStorage.getItem('voltaRia') || 'null'), nav = performance.getEntriesByType('navigation')[0];
+  if (v && Date.now() - v.t < 3600e3 && ((document.referrer || '').includes('/ria') || (nav && nav.type === 'back_forward'))) deVolta = v;
+  sessionStorage.removeItem('voltaRia');
+} catch (e) {}
 
 // ---------- módulos de gavetas da secretária: um de cada lado, módulo preto + gavetas carvalho (26/11) ----------
 const GAV = { frentes: null, corpo: null, carvalho: null, nogueira: null };
@@ -1304,7 +1418,7 @@ async function iniciar() {
   });
   const tDown = performance.now() - t0;
   const gq = await parse(abQ);
-  prepararQuarto(gq.scene); adicionarRipas(gq.scene); adicionarPrateleiras(gq.scene); prepararGavetas(gq.scene); aplicarGavetas(0); adicionarCadernos(gq.scene); adicionarPerifericos(gq.scene);
+  prepararQuarto(gq.scene); adicionarRipas(gq.scene); adicionarPrateleiras(gq.scene); prepararGavetas(gq.scene); aplicarGavetas(0); adicionarCadernos(gq.scene); adicionarPerifericos(gq.scene); adicionarMoliceiro(gq.scene);
   cenaQ.add(gq.scene); triQ = contarTri(gq.scene);
   renderer.compile(cenaQ, camera);
   quartoPronto = true;
@@ -1312,8 +1426,12 @@ async function iniciar() {
   // eólica à velocidade máxima, luz vermelha a piscar, e o ecrã desaparece
   pCarga = 1; $('prog').style.width = '100%';
   $('progTxt').textContent = 'Welcome in';
-  setTimeout(() => { tAbrir = performance.now() + 500; $('carregar').classList.add('fim'); setTimeout(() => $('carregar').style.display = 'none', 1150); }, 1300);
+  if (deVolta) {                                     // de volta da /ria: mesma paragem, porta já aberta, câmara a afastar-se do barco
+    scrollTo(0, deVolta.y); fSuave = frameDoScroll(); tAbrir = -1e12; MOL.volta = performance.now() + 600;
+    $('carregar').classList.add('fim'); setTimeout(() => $('carregar').style.display = 'none', 1150);
+  } else setTimeout(() => { tAbrir = performance.now() + 500; $('carregar').classList.add('fim'); setTimeout(() => $('carregar').style.display = 'none', 1150); }, 1300);
 
+  carregarMoliceiroMini();                             // moliceiro da /ria em miniatura (em 2.º plano)
   await carregarVideo();
 }
 
@@ -1568,6 +1686,7 @@ function ciclo(agora) {
 
   const emVideo = (estado === 'barra' && videoVisivel) || (estado === 'volta' && tE < DUR_VOLTA_FADE);
   amostra(P.camara, fSuave, pos); amostra(P.alvo, fSuave, alvo);
+  molPasso(dt, pos, alvo);
   camera.position.copy(pos); camera.lookAt(alvo);
   camera.near = 0.03; camera.far = 300; camera.updateProjectionMatrix();
   if (rotor) rotor.rotation.z -= dt * 1.4;
@@ -1597,6 +1716,7 @@ function ciclo(agora) {
       $('cTxt').textContent = ultima ? '' : d[1]; $('cTxt').style.display = ultima ? 'none' : '';
       $('cSeguir').textContent = ultima ? 'Keep scrolling to step outside ↓' : 'Scroll to continue ↓';
       $('cSeguir').style.marginTop = ultima ? '0' : '';
+      $('cPsst').hidden = p !== 1;                             // surf: pista para o moliceiro no chão
       $('cartao').classList.add('on');
     }
     else $('cartao').classList.remove('on');
