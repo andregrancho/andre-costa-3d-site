@@ -767,11 +767,11 @@ const MOL = { grupo: null, alvo: null, mats: [], centro: new THREE.Vector3(), vP
 function adicionarMoliceiro(raiz) {
   const g = new THREE.Group(); g.name = 'Moliceiro_Prateleira';
   const preto = new THREE.MeshStandardMaterial({ color: 0x161514, roughness: 0.55, metalness: 0.1 });   // como as prateleiras da janela
-  const TOPO = 1.08, FUNDO = 0.17, ESP = 0.03, COMP = 0.5;
+  const TOPO = 1.08, FUNDO = 0.17, ESP = 0.03, COMP = 0.44;    // o comprimento acerta-se ao barco quando ele carrega
   const prat = new THREE.Mesh(new THREE.BoxGeometry(FUNDO, ESP, COMP), preto);
   prat.position.set(FUNDO / 2, TOPO - ESP / 2, 0); prat.castShadow = prat.receiveShadow = true; g.add(prat);
   g.position.set(-1.7 + 0.002, 0, 3.22);                       // encostada à parede (x = -1.7), centrada entre a prancha (z 2.94) e o canto (z 3.5)
-  raiz.add(g); MOL.grupo = g; MOL.topo = TOPO; MOL.fundo = FUNDO;
+  raiz.add(g); MOL.grupo = g; MOL.topo = TOPO; MOL.fundo = FUNDO; MOL.prat = prat; MOL.comp = COMP;
 }
 async function carregarMoliceiroMini() {
   if (!MOL.grupo) return;
@@ -791,9 +791,16 @@ async function carregarMoliceiroMini() {
     if (o.material.name === 'Mol_Banco') { o.material.color.set(0x4a2c1a); o.material.roughness = 0.8; }
     if (o.material.emissive && !MOL.mats.includes(o.material)) { o.material.emissive.set(0xff8a3d); o.material.emissiveIntensity = 0; MOL.mats.push(o.material); }
   });
-  const ESC = 0.03;                                            // 1:33 → ~50 cm de comprimento
+  // 18/12: o barco ficava comprido demais na parede. Encurta-se só o comprimento (×0.65) e depois aumenta-se tudo um pouco (×1.15).
+  const ESC = 0.03 * 1.15, ENCURTA = 0.65;
   b.scale.setScalar(ESC);
-  const caixa = new THREE.Box3().setFromObject(b), cc = caixa.getCenter(new THREE.Vector3());
+  let caixa = new THREE.Box3().setFromObject(b);
+  const t0 = caixa.getSize(new THREE.Vector3());
+  if (t0.x >= t0.z) b.scale.x *= ENCURTA; else b.scale.z *= ENCURTA;   // eixo mais comprido = comprimento do barco
+  caixa = new THREE.Box3().setFromObject(b);
+  const cc = caixa.getCenter(new THREE.Vector3());
+  const compBarco = Math.max(caixa.max.x - caixa.min.x, caixa.max.z - caixa.min.z);
+  MOL.prat.scale.z = (compBarco + 0.08) / MOL.comp;            // prateleira = barco + 4 cm de cada lado
   const barco = new THREE.Group(); barco.add(b);
   b.position.set(-cc.x, MOL.topo - caixa.min.y + 0.001, -cc.z);
   barco.position.x = MOL.fundo / 2;
