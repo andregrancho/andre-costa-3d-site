@@ -845,7 +845,7 @@ function noMoliceiro(cx, cy) {
 addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse') return;
   const s = e.target === canvas && noMoliceiro(e.clientX, e.clientY);
-  if (s !== MOL.sobre) { MOL.sobre = s; canvas.style.cursor = s ? 'pointer' : ''; $('molEtiq').classList.toggle('on', s); }
+  if (s !== MOL.sobre) { MOL.sobre = s; canvas.style.cursor = (s || BOLA.sobre) ? 'pointer' : ''; if (s) $('molEtiq').textContent = 'Sail the Ria →'; $('molEtiq').classList.toggle('on', s || BOLA.sobre); }
 });
 canvas.addEventListener('click', e => { if (noMoliceiro(e.clientX, e.clientY)) irParaRia(); });
 function irParaRia() {
@@ -861,10 +861,7 @@ function irParaRia() {
     }
   }, 1150);
 }
-$('cPsst').innerHTML = '<span><span class="pq">Ever sailed the Ria de Aveiro?</span><span class="pa">'
-  + (matchMedia('(pointer:fine)').matches ? 'Click' : 'Tap') + ' the little boat and come aboard <span class="seta">→</span></span></span>';
-$('cPsst').setAttribute('aria-label', 'Ever sailed the Ria de Aveiro? Open the moliceiro experience');
-$('cPsst').addEventListener('click', irParaRia);
+$('cPsst').addEventListener('click', () => PSST[paragemAtual]?.ir());       // o texto de cada pista está em PSST (mais abaixo)
 function voltarDaRia() { MOL.indo = 0; MOL.volta = performance.now() + 150; $('irFade').classList.remove('on'); }
 // voltar com o botão "Back to my room" (o browser pode repor a página tal como estava, ainda escura)
 addEventListener('pageshow', e => { if (e.persisted && MOL.indo) voltarDaRia(); });
@@ -882,12 +879,87 @@ function molPasso(dt, pos, alvo) {
     const et = $('molEtiq'); et.style.left = ((vEt.x * 0.5 + 0.5) * innerWidth) + 'px'; et.style.top = ((-vEt.y * 0.5 + 0.5) * innerHeight) + 'px';
   }
 }
+// ---------- bola de basket no tapete: abre a página /basket (18/12), como o moliceiro abre a /ria ----------
+// Passar o rato: brilho laranja e "Shoot some hoops →". Clicar (ou a linha "Psst…" no cartão do basket): a câmara aproxima-se
+// da bola, o ecrã escurece e abre /basket. "Back to my room" volta à mesma paragem e a câmara afasta-se da bola.
+const BOLA = { malha: null, alvo: null, centro: new THREE.Vector3(), vPos: new THREE.Vector3(), vAlvo: new THREE.Vector3(), hover: 0, sobre: false, indo: 0, volta: 0 };
+function prepararBola() {
+  const m = BOLA.malha; if (!m) return;
+  m.updateWorldMatrix(true, false); m.geometry.computeBoundingSphere();
+  const bs = m.geometry.boundingSphere; BOLA.centro.copy(bs.center).applyMatrix4(m.matrixWorld);
+  const r = bs.radius * m.matrixWorld.getMaxScaleOnAxis();
+  m.material.emissive = new THREE.Color(0xff8a3d); m.material.emissiveIntensity = 0;
+  // alvo invisível um pouco maior do que a bola: mais fácil de acertar com o dedo
+  const alvo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  alvo.position.copy(BOLA.centro); cenaQ.add(alvo); alvo.updateMatrixWorld(true); BOLA.alvo = alvo; BOLA.r = r;
+  BOLA.vAlvo.copy(BOLA.centro);
+  BOLA.vPos.copy(BOLA.centro).add(new THREE.Vector3(0.45, 0.4, -0.45));      // para a volta numa página nova; na ida usa-se a câmara do momento
+}
+function naBola(cx, cy) {
+  if (!BOLA.alvo || estado !== 'quarto' || BOLA.indo || BOLA.volta || MOL.indo) return false;
+  ptM.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); rayM.setFromCamera(ptM, camera);
+  return rayM.intersectObject(BOLA.alvo, false).length > 0;
+}
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const s = e.target === canvas && naBola(e.clientX, e.clientY);
+  if (s !== BOLA.sobre) {
+    BOLA.sobre = s; canvas.style.cursor = (s || MOL.sobre) ? 'pointer' : '';
+    if (s) $('molEtiq').textContent = 'Shoot some hoops →';
+    $('molEtiq').classList.toggle('on', s || MOL.sobre);
+  }
+});
+canvas.addEventListener('click', e => { if (naBola(e.clientX, e.clientY)) irParaBasket(); });
+function irParaBasket() {
+  if (BOLA.indo || MOL.indo || estado !== 'quarto' || !BOLA.malha) return;
+  // vista de perto: do lado de onde a câmara está, a 0,6 m da bola e um pouco acima
+  const d = camera.position.clone().sub(BOLA.centro); d.y = 0; d.normalize();
+  BOLA.vPos.copy(BOLA.centro).addScaledVector(d, 0.6); BOLA.vPos.y += 0.32;
+  BOLA.indo = performance.now(); BOLA.sobre = false; canvas.style.cursor = ''; $('molEtiq').classList.remove('on');
+  try { sessionStorage.setItem('voltaBasket', JSON.stringify({ y: scrollY, t: Date.now() })); } catch (e) {}
+  $('irFade').classList.add('on');
+  setTimeout(() => {
+    if (/(^|\.)andregranchocosta\.com$|\.vercel\.app$/.test(location.hostname)) location.href = '/basket';
+    else {                                                     // página de teste: não há /basket aqui; mostra o aviso e faz a volta
+      $('molEtiq').textContent = 'On the website this opens /basket'; $('molEtiq').classList.add('on', 'meio');
+      setTimeout(() => { $('molEtiq').classList.remove('on', 'meio'); voltarDoBasket(); }, 1600);
+    }
+  }, 1150);
+}
+function voltarDoBasket() { BOLA.indo = 0; BOLA.volta = performance.now() + 150; $('irFade').classList.remove('on'); }
+addEventListener('pageshow', e => { if (e.persisted && BOLA.indo) voltarDoBasket(); });
+function bolaPasso(dt, pos, alvo) {
+  if (!BOLA.malha) return;
+  let k = 0;
+  if (BOLA.indo) k = suave((performance.now() - BOLA.indo) / 1000 / 1.1);
+  else if (BOLA.volta) { const t = (performance.now() - BOLA.volta) / 1000 / 1.5; k = 1 - suave(t); if (t >= 1) BOLA.volta = 0; }
+  if (k > 0) { pos.lerp(BOLA.vPos, k); alvo.lerp(BOLA.vAlvo, k); }
+  BOLA.hover += ((BOLA.sobre ? 1 : 0) - BOLA.hover) * Math.min(1, dt * 8);
+  BOLA.malha.material.emissiveIntensity = 0.35 * BOLA.hover;
+  if (BOLA.hover > 0.01) {
+    vEt.copy(BOLA.centro); vEt.y += (BOLA.r || 0.12) + 0.06; vEt.project(camera);
+    const et = $('molEtiq'); et.style.left = ((vEt.x * 0.5 + 0.5) * innerWidth) + 'px'; et.style.top = ((-vEt.y * 0.5 + 0.5) * innerHeight) + 'px';
+  }
+}
+// pistas "Psst…" nos cartões: surf → moliceiro (/ria), basket → bola (/basket)
+const fino = matchMedia('(pointer:fine)').matches;
+const PSST = {
+  1: { html: '<span><span class="pq">Ever sailed the Ria de Aveiro?</span><span class="pa">' + (fino ? 'Click' : 'Tap') + ' the little boat and come aboard <span class="seta">→</span></span></span>',
+       rotulo: 'Ever sailed the Ria de Aveiro? Open the moliceiro experience', ir: () => irParaRia() },
+  3: { html: '<span><span class="pq">Still got a shot?</span><span class="pa">' + (fino ? 'Click' : 'Tap') + ' the ball and shoot some hoops <span class="seta">→</span></span></span>',
+       rotulo: 'Still got a shot? Open the basketball game', ir: () => irParaBasket() }
+};
+function pintaPsst(p) { const d = PSST[p]; $('cPsst').hidden = !d; if (d) { $('cPsst').innerHTML = d.html; $('cPsst').setAttribute('aria-label', d.rotulo); } }
+
 // voltar da /ria numa página nova (o browser não guardou a anterior): repor a paragem e afastar a câmara do barco
 let deVolta = null;
 try {
-  const v = JSON.parse(sessionStorage.getItem('voltaRia') || 'null'), nav = performance.getEntriesByType('navigation')[0];
-  if (v && Date.now() - v.t < 3600e3 && ((document.referrer || '').includes('/ria') || (nav && nav.type === 'back_forward'))) deVolta = v;
-  sessionStorage.removeItem('voltaRia');
+  const nav = performance.getEntriesByType('navigation')[0], atras = nav && nav.type === 'back_forward';
+  for (const [chave, pag] of [['voltaRia', '/ria'], ['voltaBasket', '/basket']]) {
+    const v = JSON.parse(sessionStorage.getItem(chave) || 'null');
+    if (v && Date.now() - v.t < 3600e3 && ((document.referrer || '').includes(pag) || atras) && (!deVolta || v.t > deVolta.t)) deVolta = { ...v, de: pag };
+    sessionStorage.removeItem(chave);
+  }
 } catch (e) {}
 
 // ---------- módulos de gavetas da secretária: um de cada lado, módulo preto + gavetas carvalho (26/11) ----------
@@ -1151,7 +1223,7 @@ function prepararQuarto(raiz) {
           laranja *= 1.0 - sulco * 0.35;
           diffuseColor.rgb = mix(laranja, vec3(0.02, 0.016, 0.014), costura);`);
     };
-    o.material = m;
+    o.material = m; BOLA.malha = o;                              // a bola do tapete abre a página /basket
   });
   // porta: exportada aberta (frame 440); volta a ter dobradiça e abre como no Blender (frames 25 → 46)
   porta = new THREE.Group(); porta.position.set(0.345, 0, 3.5); raiz.add(porta); porta.updateMatrixWorld(true);
@@ -1460,12 +1532,14 @@ async function iniciar() {
   // eólica à velocidade máxima, luz vermelha a piscar, e o ecrã desaparece
   pCarga = 1; $('prog').style.width = '100%';
   $('progTxt').textContent = 'Welcome in';
-  if (deVolta) {                                     // de volta da /ria: mesma paragem, porta já aberta, câmara a afastar-se do barco
-    scrollTo(0, deVolta.y); fSuave = frameDoScroll(); tAbrir = -1e12; MOL.volta = performance.now() + 600;
+  if (deVolta) {                                     // de volta da /ria ou do /basket: mesma paragem, porta já aberta, câmara a afastar-se
+    scrollTo(0, deVolta.y); fSuave = frameDoScroll(); tAbrir = -1e12;
+    if (deVolta.de === '/basket') BOLA.volta = performance.now() + 600; else MOL.volta = performance.now() + 600;
     $('carregar').classList.add('fim'); setTimeout(() => $('carregar').style.display = 'none', 1150);
   } else setTimeout(() => { tAbrir = performance.now() + 500; $('carregar').classList.add('fim'); setTimeout(() => $('carregar').style.display = 'none', 1150); }, 1300);
 
   carregarMoliceiroMini();                             // moliceiro da /ria em miniatura (em 2.º plano)
+  prepararBola();                                      // a bola do tapete abre o /basket
   await carregarVideo();
 }
 
@@ -1720,7 +1794,7 @@ function ciclo(agora) {
 
   const emVideo = (estado === 'barra' && videoVisivel) || (estado === 'volta' && tE < DUR_VOLTA_FADE);
   amostra(P.camara, fSuave, pos); amostra(P.alvo, fSuave, alvo);
-  molPasso(dt, pos, alvo);
+  molPasso(dt, pos, alvo); bolaPasso(dt, pos, alvo);
   camera.position.copy(pos); camera.lookAt(alvo);
   camera.near = 0.03; camera.far = 300; camera.updateProjectionMatrix();
   if (rotor) rotor.rotation.z -= dt * 1.4;
@@ -1750,7 +1824,7 @@ function ciclo(agora) {
       $('cTxt').textContent = ultima ? '' : d[1]; $('cTxt').style.display = ultima ? 'none' : '';
       $('cSeguir').textContent = ultima ? 'Keep scrolling to step outside ↓' : 'Scroll to continue ↓';
       $('cSeguir').style.marginTop = ultima ? '0' : '';
-      $('cPsst').hidden = p !== 1;                             // surf: pista para o moliceiro no chão
+      pintaPsst(p);                                            // surf: moliceiro (/ria); basket: bola (/basket)
       $('cartao').classList.add('on');
     }
     else $('cartao').classList.remove('on');

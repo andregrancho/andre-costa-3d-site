@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Shoot some hoops · André Grancho Costa</title>
+<meta name="claude:search" content="A small 3D basketball game on an outdoor green court at sunset with a concrete stand and club wall behind. Swipe or flick the ball into a floating hoop that slides sideways and speeds up every 5 baskets. Three misses end the game; the best score is remembered.">
+<meta name="description" content="A small interactive extra from André Grancho Costa's website: shoot hoops on an outdoor court in Esgueira, Aveiro. The hoop slides side to side and speeds up every 5 baskets.">
+<link rel="canonical" href="https://andregranchocosta.com/basket">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:title" content="Shoot some hoops"><meta property="og:description" content="The hoop keeps moving. Three misses and you're out."><meta property="og:image" content="https://andregranchocosta.com/preview.jpg">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1b2433;color:#f4ead8;font:15px/1.4 system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+canvas{display:block}
+canvas.pega{cursor:grab}canvas.agarra{cursor:grabbing}
+/* carregamento: o mesmo céu do site, uma bola a saltar */
+#load{--p:0;position:fixed;inset:0;z-index:6;overflow:hidden;color:#f3e9f0;font-family:Inter,system-ui,sans-serif;
+  background:linear-gradient(#10132e 0%,#1b2152 35%,#3d3378 55%,#8a4d8e 68%,#d9706f 76%,#f09a63 79%,#3a2a4a 79.2%,#151226 100%);transition:opacity 1.1s}
+#load.fim{opacity:0;pointer-events:none}
+#load .nome{position:absolute;top:13%;left:0;right:0;text-align:center;letter-spacing:.32em;text-transform:uppercase;font-size:clamp(14px,2.4vw,18px);font-weight:600;opacity:.9}
+#load .bola{position:absolute;left:50%;bottom:21%;width:min(9vh,64px);aspect-ratio:1;margin-left:calc(min(9vh,64px)/-2);animation:salta .62s cubic-bezier(.3,0,.7,1) infinite alternate}
+#load .bola svg{width:100%;height:100%;display:block;animation:roda 1.6s linear infinite}
+#load .sombra{position:absolute;left:50%;bottom:calc(21% - 6px);width:min(8vh,56px);height:8px;margin-left:calc(min(8vh,56px)/-2);border-radius:50%;background:rgba(0,0,0,.35);filter:blur(2px);animation:somb .62s cubic-bezier(.3,0,.7,1) infinite alternate}
+@keyframes salta{from{transform:translateY(-22vh)}to{transform:translateY(0) scaleY(.92)}}
+@keyframes somb{from{transform:scale(.45);opacity:.3}to{transform:scale(1);opacity:1}}
+@keyframes roda{to{transform:rotate(360deg)}}
+#load .barra{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);width:min(280px,70vw);height:2px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden}
+#load .barra i{display:block;height:100%;width:0;background:#ffd9a0;transition:width .3s}
+#load small{position:absolute;left:0;right:0;bottom:calc(9% - 30px);text-align:center;color:rgba(243,233,240,.65);font-size:12px;letter-spacing:.06em}
+#load .erro{position:absolute;left:0;right:0;top:22%;text-align:center;color:#ffb4a8;padding:0 20px}
+/* pontos e vidas */
+#hud{position:fixed;top:12px;left:12px;z-index:2;background:rgba(18,26,38,.58);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.18);padding:10px 14px;border-radius:14px;min-width:120px}
+#hud .k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+#pts{font:700 34px/1 system-ui,sans-serif;display:block;margin:2px 0 8px;font-variant-numeric:tabular-nums}
+#vidas{display:flex;gap:7px}
+#vidas i{width:14px;height:14px;border-radius:50%;border:2px solid #f4ead8;background:#e8823a;border-color:#e8823a;display:block;transition:background .3s,border-color .3s,transform .3s}
+#vidas i.off{background:transparent;border-color:rgba(244,234,216,.5);transform:scale(.85)}
+#best{display:block;margin-top:8px;font-size:12px;opacity:.75}
+/* avisos */
+#aviso{position:fixed;left:50%;top:22%;transform:translate(-50%,0);z-index:3;pointer-events:none;text-align:center;font:italic 600 clamp(26px,5vw,44px)/1.15 Georgia,'Times New Roman',serif;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);opacity:0;transition:opacity .35s,transform .35s;white-space:nowrap}
+#aviso.on{opacity:1;transform:translate(-50%,-8px)}
+#flash{position:fixed;left:0;top:0;z-index:3;pointer-events:none;font:800 26px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);opacity:0;transform:translate(-50%,-50%)}
+#flash.miss{color:#ffb4a8}
+#dica{position:fixed;left:50%;bottom:max(9vh,70px);transform:translateX(-50%);z-index:2;pointer-events:none;font:600 14px/1 system-ui,sans-serif;letter-spacing:.04em;color:#fff;background:rgba(18,26,38,.58);padding:10px 16px;border-radius:999px;opacity:0;transition:opacity .4s;white-space:nowrap}
+#dica.on{opacity:1;animation:sobe 1.6s ease-in-out infinite}
+@keyframes sobe{50%{transform:translate(-50%,-8px)}}
+/* botões */
+#ui{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:2}
+.pill{display:flex;align-items:center;gap:10px;font:600 15px/1 system-ui,sans-serif;letter-spacing:.01em;color:#fff;background:rgba(18,26,38,.58);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:0 22px;min-height:48px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.28);transition:transform .15s,box-shadow .15s}
+.pill:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.32)}
+.pill:active{transform:translateY(0) scale(.97)}
+.pill:focus-visible,#snd:focus-visible,#go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#snd{position:fixed;top:12px;right:12px;z-index:2;width:44px;height:44px;padding:0;display:grid;place-items:center;color:#fff;background:rgba(18,26,38,.58);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.24);border-radius:50%;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#snd svg{width:22px;height:22px}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(18,26,38,.8);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:5;display:none}
+/* ecrã de entrada */
+#inicio{position:fixed;inset:0;z-index:4;display:grid;place-items:end center;padding:0 16px 12vh;cursor:pointer;background:linear-gradient(to top,rgba(14,20,30,.85),rgba(14,20,30,.3) 55%,rgba(14,20,30,0));transition:opacity .7s}
+#inicio[hidden]{display:none}
+#inicio.sai{opacity:0;pointer-events:none}
+#inicio .cx,#fim .cx{max-width:520px;text-align:center;color:#fbf7ef}
+.k2{margin:0 0 10px;font:600 12px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.8}
+#inicio h1,#fim h2{margin:0 0 12px;font:italic 500 clamp(32px,6.2vw,54px)/1.1 Georgia,'Times New Roman',serif;text-shadow:0 2px 18px rgba(0,0,0,.5)}
+#inicio p{margin:0 0 24px;font-size:16px;line-height:1.45;opacity:.92}
+#go,#denovo{font:600 16px/1 system-ui,sans-serif;color:#1b2433;background:#fbf7ef;border:0;border-radius:999px;padding:0 30px;min-height:52px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#go{animation:pulsa 2.4s ease-in-out infinite}
+.dica2{margin:14px 0 0;font-size:13px;opacity:.7}
+@keyframes pulsa{50%{transform:scale(1.04)}}
+/* fim da partida */
+#fim{position:fixed;inset:0;z-index:4;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(14,20,30,.78),rgba(14,20,30,.55) 70%);opacity:0;pointer-events:none;transition:opacity .6s}
+#fim.on{opacity:1;pointer-events:auto}
+#fim .num{font:700 64px/1 system-ui,sans-serif;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+#fim .sub{margin:0 0 4px;font-size:15px;opacity:.85}
+#fim .rec{margin:0 0 20px;font-size:14px;color:#ffc48a;min-height:1.2em}
+#fim blockquote{margin:0 auto 24px;max-width:420px;font:italic 400 17px/1.45 Georgia,'Times New Roman',serif;opacity:.92}
+#fim .bt{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#hud,#ui,#snd{transition:opacity .6s}
+body.espera #hud,body.espera #ui,body.espera #snd{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body class="espera">
+<div id="load"><div class="nome">André Costa</div>
+<div class="sombra"></div>
+<div class="bola"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="#d4651f"/><g fill="none" stroke="#1a120c" stroke-width="4"><path d="M3 50h94M50 3v94"/><path d="M18 15c18 18 18 52 0 70M82 15c-18 18-18 52 0 70"/></g></svg></div>
+<div class="barra"><i id="ldBar"></i></div><small id="ldTxt">Warming up · 0%</small><p class="erro" id="ldErro"></p></div>
+
+<div id="hud" aria-live="polite"><span class="k">Hoops</span><b id="pts">0</b><span id="vidas" aria-label="3 lives left"><i></i><i></i><i></i></span><span id="best"></span></div>
+<div id="aviso" aria-live="polite"></div>
+<div id="flash"></div>
+<div id="dica"></div>
+<button id="snd" aria-pressed="false" aria-label="Turn sound on"></button>
+<div id="ui"><button class="pill" id="room">Back to my room</button></div>
+<div id="toast"></div>
+
+<div id="inicio" hidden><div class="cx"><p class="k2">André Grancho Costa</p><h1>Shoot some hoops</h1>
+<p id="instr">Swipe up to shoot. The hoop slides side to side and speeds up every 5 baskets. Three misses and you're out.</p>
+<button id="go">Tap to start</button><p class="dica2">Best with sound on</p></div></div>
+
+<div id="fim" role="dialog" aria-live="polite"><div class="cx"><p class="k2">Game over</p><h2 id="fimTit">Nice shooting</h2>
+<div class="num" id="fimPts">0</div><p class="sub" id="fimSub">hoops</p><p class="rec" id="fimRec"></p>
+<blockquote>I played for Clube do Povo de Esgueira from age 4 to 18. Still can't miss a chance to shoot.</blockquote>
+<div class="bt"><button id="denovo">Play again</button><button class="pill" id="room2">Back to my room</button></div></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+const BASE = /\/basket$/.test(location.pathname) ? '/basket/' : './';
+const NO_SITE = /(^|\.)andregranchocosta\.com$|\.vercel\.app$/.test(location.hostname);
+const ldBar = document.getElementById('ldBar'), ldTxt = document.getElementById('ldTxt'), ld = document.getElementById('load');
+const prog = p => { ldBar.style.width = (p * 100).toFixed(0) + '%'; ldTxt.textContent = 'Warming up · ' + Math.round(p * 100) + '%'; };
+prog(0.15);
+let J, CENA, SOM;
+try {
+  [J, CENA, SOM] = await Promise.all([import(BASE + 'jogo.js'), import(BASE + 'cena.js'), import(BASE + 'som.js')]);
+} catch (e) { document.getElementById('ldErro').textContent = 'Could not load the game. Please reload the page.'; throw e; }
+prog(0.45);
+const {patamar, posicaoTabela, Deslize, lancamento, novaBola, passo, novaPartida, cesto: marcaCesto, falha: marcaFalha, lerRecorde, gravaRecorde, PARTIDA, BOLA_R} = J;
+
+// ---------- renderização ----------
+const R = new THREE.WebGLRenderer({antialias: true});
+R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(innerWidth, innerHeight);
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.9; R.outputColorSpace = THREE.SRGBColorSpace;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(R.domElement);
+const C3 = CENA.criaCena(THREE, R);
+const {scene, camera, bola} = C3;
+C3.enquadra(innerWidth, innerHeight);
+prog(0.85);
+const som = SOM.criaSom();
+
+// ---------- estado ----------
+let tt = 0, fase = 'espera';            // espera (ecrã de entrada) · jogo · fim
+let partida = novaPartida();
+let tabEstado = {};
+let bolaEst = 'mao', B = null, tProxima = 0, tocouAro = false, primeiroLanc = true;
+let recorde = lerRecorde();
+const hudPts = document.getElementById('pts'), hudVidas = [...document.querySelectorAll('#vidas i')], hudBest = document.getElementById('best');
+const aviso = document.getElementById('aviso'), flash = document.getElementById('flash'), dica = document.getElementById('dica');
+const toque = matchMedia('(pointer:coarse)').matches;
+const pintaBest = () => { hudBest.textContent = recorde ? 'Best ' + recorde : ''; };
+function pintaHud() {
+  hudPts.textContent = partida.pontos;
+  hudVidas.forEach((v, i) => v.classList.toggle('off', i >= partida.vidas));
+  document.getElementById('vidas').setAttribute('aria-label', partida.vidas + (partida.vidas === 1 ? ' life left' : ' lives left'));
+  pintaBest();
+}
+pintaHud();
+let avisoT = 0;
+function mostraAviso(t, dur = 1.8) { aviso.textContent = t; aviso.classList.add('on'); clearTimeout(avisoT); avisoT = setTimeout(() => aviso.classList.remove('on'), dur * 1000); }
+let flashT0 = -9; const flashPos = new THREE.Vector3();
+function mostraFlash(t, miss, pos) { flash.textContent = t; flash.classList.toggle('miss', !!miss); flashT0 = tt; flashPos.copy(pos); }
+const MSG_PATAMAR = p => p === 1 ? 'Faster!' : p === 2 ? 'Even faster!' : 'Faster still!';
+dica.textContent = toque ? 'Swipe up ↑' : 'Grab the ball, flick and release';
+
+// ---------- cesto: posição atual e previsão (para a ajuda à pontaria) ----------
+let aroAgora = C3.poeCesto(0, 0);
+function alvoEm(T) {
+  const e = {...tabEstado}; let t = tt, pos = null;
+  const n = Math.ceil(T / 0.05); for (let i = 0; i < n; i++) { t += T / n; pos = posicaoTabela(t, patamar(partida.pontos), e); }
+  return pos ? {x: pos.x, y: aroAgora.y - (aroAgora.y - 3.05) + pos.y, z: aroAgora.z} : aroAgora;
+}
+
+// ---------- bola ----------
+function bolaNaMao() {
+  bolaEst = 'mao'; B = null; tocouAro = false;
+  bola.position.set(PARTIDA.x, PARTIDA.y, PARTIDA.z); bola.rotation.set(0, 0, 0); bola.visible = true;
+}
+bolaNaMao();
+const girar = new THREE.Vector3();
+// mira: a linha do arrasto no ecrã, a partir da bola, até à altura do aro; devolve o x do mundo nesse ponto (no plano do cesto)
+const pe = new THREE.Vector3(), ecra = p => { pe.copy(p).project(camera); return [(pe.x + 1) / 2 * innerWidth, (1 - pe.y) / 2 * innerHeight]; };
+function mira(dx, dy) {
+  const [bx, by] = ecra(new THREE.Vector3(PARTIDA.x, PARTIDA.y, PARTIDA.z));
+  const [x0, yAro] = ecra(new THREE.Vector3(0, 3.05, 6)), [x1] = ecra(new THREE.Vector3(1, 3.05, 6));
+  if (!(dy < 0) || !(yAro < by)) return null;
+  const t = (yAro - by) / dy, xr = bx + dx * t;            // onde a linha do arrasto cruza a altura do aro no ecrã
+  return (xr - x0) / (x1 - x0);                            // metros por píxel nesse plano
+}
+function lanca(vEcra) {
+  const v = lancamento(vEcra, innerHeight, alvoEm, mira);
+  if (!v) { bolaNaMao(); return false; }
+  B = novaBola(); B.v.x = v.vx; B.v.y = v.vy; B.v.z = v.vz;
+  girar.set(-v.vz * 2.2, 0, v.vx * 2.2);              // efeito para trás, como num lançamento a sério
+  bolaEst = 'voo'; tocouAro = false;
+  if (primeiroLanc) { primeiroLanc = false; dica.classList.remove('on'); }
+  return true;
+}
+function resolve(ev) {
+  for (const e of ev) {
+    if (e === 'aro') { tocouAro = true; som.aro(); }
+    else if (e === 'tabela') { tocouAro = true; som.tabela(); }
+    else if (e === 'chao') som.ressalto(Math.min(1, Math.abs(B.v.y) / 5));
+    else if (e === 'cesto') {
+      const r = marcaCesto(partida); som.rede(); som.ponto();
+      mostraFlash(tocouAro ? '+1' : 'Swish!', false, new THREE.Vector3(aroAgora.x, aroAgora.y + 0.5, aroAgora.z));
+      if (r.mudouPatamar) mostraAviso(MSG_PATAMAR(patamar(partida.pontos)));
+      pintaHud(); tProxima = tt + 0.8;
+    } else if (e === 'falhanco') {
+      marcaFalha(partida); som.falha(); pintaHud();
+      mostraFlash('Miss', true, new THREE.Vector3(bola.position.x, Math.max(0.8, bola.position.y + 0.4), bola.position.z));
+      tProxima = tt + 0.8;
+      if (partida.acabou) setTimeout(acaba, 900);
+    }
+  }
+}
+
+// ---------- deslize (dedo ou rato): pega-se na bola, arrasta-se e larga-se ----------
+const cv = R.domElement, D = new Deslize();
+let idPtr = null, x0 = 0, y0 = 0;
+const v3 = new THREE.Vector3();
+function emCimaDaBola(x, y) {
+  v3.copy(bola.position).project(camera);
+  const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+  v3.set(bola.position.x + BOLA_R, bola.position.y, bola.position.z).project(camera);
+  const rpx = Math.abs((v3.x + 1) / 2 * innerWidth - sx);
+  return Math.hypot(x - sx, y - sy) < rpx + (toque ? 60 : 40);
+}
+const agora = () => performance.now() / 1000;
+cv.addEventListener('pointerdown', e => {
+  if (fase !== 'jogo' || bolaEst !== 'mao' || idPtr !== null) return;
+  if (!emCimaDaBola(e.clientX, e.clientY)) return;
+  idPtr = e.pointerId; try { cv.setPointerCapture(idPtr); } catch (er) {}
+  x0 = e.clientX; y0 = e.clientY; D.inicio(e.clientX, e.clientY, agora()); bolaEst = 'agarrada'; cv.className = 'agarra';
+  e.preventDefault();
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerId === idPtr) { D.move(e.clientX, e.clientY, agora()); return; }
+  if (!toque && fase === 'jogo') cv.className = bolaEst === 'mao' && emCimaDaBola(e.clientX, e.clientY) ? 'pega' : '';
+});
+cv.addEventListener('pointerup', e => {
+  if (e.pointerId !== idPtr) return;
+  idPtr = null; cv.className = '';
+  const v = D.fim(e.clientX, e.clientY, agora());
+  if (!v || !lanca(v)) bolaNaMao();
+});
+function cancela() { if (idPtr === null) return; idPtr = null; D.cancela(); cv.className = ''; if (bolaEst === 'agarrada') bolaNaMao(); }
+cv.addEventListener('pointercancel', cancela);
+cv.addEventListener('lostpointercapture', e => { if (e.pointerId === idPtr) cancela(); });
+addEventListener('blur', cancela);
+
+// ---------- início, fim e voltar ----------
+const ini = document.getElementById('inicio'), fim = document.getElementById('fim');
+if (!toque) { document.getElementById('go').textContent = 'Click to start'; document.getElementById('instr').textContent = 'Grab the ball with the mouse, flick it towards the hoop and let go. The hoop slides side to side and speeds up every 5 baskets. Three misses and you’re out.'; }
+function comeca() {
+  if (fase !== 'espera' || ini.hidden) return;
+  ligaSomInicial();
+  fase = 'jogo'; ini.classList.add('sai'); document.body.classList.remove('espera'); setTimeout(() => ini.hidden = true, 800);
+  setTimeout(() => { if (primeiroLanc) dica.classList.add('on'); }, 900);
+}
+ini.addEventListener('click', comeca);
+addEventListener('keydown', e => { if (fase === 'espera' && !ini.hidden && !e.repeat) { e.preventDefault(); comeca(); } });
+function acaba() {
+  if (fase !== 'jogo') return;
+  fase = 'fim'; cancela(); som.apito(); dica.classList.remove('on');
+  const novo = gravaRecorde(partida.pontos); if (novo) recorde = partida.pontos;
+  document.getElementById('fimPts').textContent = partida.pontos;
+  document.getElementById('fimSub').textContent = partida.pontos === 1 ? 'hoop' : 'hoops';
+  document.getElementById('fimTit').textContent = partida.pontos >= 15 ? 'On fire' : partida.pontos >= 5 ? 'Nice shooting' : 'Good effort';
+  document.getElementById('fimRec').textContent = novo && partida.pontos > 0 ? 'New best!' : recorde ? 'Your best: ' + recorde : '';
+  fim.classList.add('on'); setTimeout(() => document.getElementById('denovo').focus({preventScroll: true}), 300);
+}
+document.getElementById('denovo').onclick = () => {
+  partida = novaPartida(); tabEstado = {}; pintaHud(); bolaNaMao(); fim.classList.remove('on'); fase = 'jogo';
+};
+const toast = document.getElementById('toast'); let toastT = 0;
+const mostraToast = t => { toast.textContent = t; toast.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => toast.style.display = 'none', 2600); };
+function voltar() {                       // volta ao quarto, à paragem onde a pessoa estava
+  let mesmo = false; try { mesmo = document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1; } catch (e) {}
+  if (mesmo && NO_SITE) history.back(); else if (NO_SITE) location.href = '/'; else mostraToast('On the website, this takes you back to my room');
+}
+document.getElementById('room').onclick = voltar; document.getElementById('room2').onclick = voltar;
+
+// ---------- som: ligado por defeito (como na /ria); fica guardado se a pessoa desligar ----------
+const btSnd = document.getElementById('snd');
+const ICO_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const ICO_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><circle cx="12" cy="12" r="10.2" stroke-width="1.8"/><path d="M4.8 4.8l14.4 14.4" stroke-width="1.8"/></svg>';
+const pintaSnd = on => { btSnd.innerHTML = on ? ICO_ON : ICO_OFF; btSnd.setAttribute('aria-pressed', on); btSnd.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on'); };
+let somQuer = true; try { somQuer = localStorage.getItem('basket_som') !== '0'; } catch (e) {}
+pintaSnd(somQuer);
+function ligaSom(on) { som.liga(on); pintaSnd(on); try { localStorage.setItem('basket_som', on ? '1' : '0'); } catch (e) {} }
+function ligaSomInicial() { if (somQuer) ligaSom(true); }
+btSnd.onclick = () => ligaSom(!som.ligado());
+// o telemóvel só deixa tocar som depois de um gesto que aceite: tenta a cada toque até tocar mesmo
+const EVS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+const tenta = () => { if (!som.ligado()) return; som.desbloqueia(); if (som.estaATocar()) EVS.forEach(ev => removeEventListener(ev, tenta, true)); };
+EVS.forEach(ev => addEventListener(ev, tenta, true));
+
+// ---------- ciclo ----------
+const clk = new THREE.Clock();
+R.setAnimationLoop(() => {
+  const dt = Math.min(clk.getDelta(), 0.1); tt += dt;
+  // cesto: parado no ecrã de entrada e no fim; mexe-se a jogar
+  if (fase === 'jogo') { const p = posicaoTabela(tt, patamar(partida.pontos), tabEstado); aroAgora = C3.poeCesto(p.x, p.y); }
+  // bola
+  if (bolaEst === 'mao' || bolaEst === 'agarrada') {
+    const k = bolaEst === 'agarrada' ? 0.12 : 0;
+    bola.position.set(PARTIDA.x, PARTIDA.y + 0.03 * Math.sin(tt * 2.4) + k, PARTIDA.z);
+    bola.rotation.set(0, 0, 0);                        // na mão, as costuras ficam viradas para a câmara
+  } else if (B) {
+    const ev = passo(B, aroAgora, dt);
+    bola.position.set(B.p.x, B.p.y, B.p.z);
+    bola.rotation.x += girar.x * dt; bola.rotation.z += girar.z * dt;
+    if (ev.length) { if (ev.includes('aro') || ev.includes('tabela') || ev.includes('chao')) girar.multiplyScalar(0.6); resolve(ev); }
+    if (B.resolvida && tt >= tProxima && fase === 'jogo') bolaNaMao();
+    if (B && B.resolvida && fase !== 'jogo' && tt > tProxima + 2) bola.visible = false;
+  }
+  // "+1", "Swish!", "Miss": sobem e desvanecem por cima de onde aconteceram
+  const kf = (tt - flashT0) / 1.1;
+  if (kf < 1) {
+    v3.copy(flashPos); v3.y += kf * 0.6; v3.project(camera);
+    flash.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; flash.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px';
+    flash.style.opacity = kf < 0.15 ? kf / 0.15 : 1 - (kf - 0.15) / 0.85;
+  } else flash.style.opacity = 0;
+  C3.atualiza(tt, dt);
+  R.render(scene, camera);
+});
+addEventListener('resize', () => C3.enquadra(innerWidth, innerHeight));
+
+// pronto: o ecrã de carregamento sai e aparece o de entrada
+prog(1); ldTxt.textContent = 'Game on';
+setTimeout(() => { ld.classList.add('fim'); setTimeout(() => ld.remove(), 1150); }, 450);
+ini.hidden = false; try { document.getElementById('go').focus({preventScroll: true}); } catch (e) {}
+</script>
+</body>
+</html>
