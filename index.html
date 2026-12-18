@@ -770,7 +770,10 @@ function adicionarMoliceiro(raiz) {
   const TOPO = 1.08, FUNDO = 0.17, ESP = 0.03, COMP = 0.44;    // o comprimento acerta-se ao barco quando ele carrega
   const prat = new THREE.Mesh(new THREE.BoxGeometry(FUNDO, ESP, COMP), preto);
   prat.position.set(FUNDO / 2, TOPO - ESP / 2, 0); prat.castShadow = prat.receiveShadow = true; g.add(prat);
-  g.position.set(-1.7 + 0.002, 0, 3.22);                       // encostada à parede (x = -1.7), centrada entre a prancha (z 2.94) e o canto (z 3.5)
+  // 18/12: prancha e prateleira trocadas. A prancha (0,48 m de largura) passa para junto do canto (z 2.98–3.46)
+  // e a prateleira fica onde estava a prancha (centro z 2.70).
+  const prancha = raiz.getObjectByName('Prancha_Surf'); if (prancha) prancha.position.z = 3.22;
+  g.position.set(-1.7 + 0.002, 0, 2.70);                       // encostada à parede (x = -1.7), onde estava a prancha
   raiz.add(g); MOL.grupo = g; MOL.topo = TOPO; MOL.fundo = FUNDO; MOL.prat = prat; MOL.comp = COMP;
 }
 async function carregarMoliceiroMini() {
@@ -804,7 +807,7 @@ async function carregarMoliceiroMini() {
   const barco = new THREE.Group(); barco.add(b);
   b.position.set(-cc.x, MOL.topo - caixa.min.y + 0.001, -cc.z);
   barco.position.x = MOL.fundo / 2;
-  barco.rotation.y = Math.PI / 2;                              // ao longo da parede, de lado para o quarto, proa para a prancha
+  barco.rotation.y = -Math.PI / 2;                             // ao longo da parede, de lado para o quarto, proa para a prancha (agora do lado do canto)
   MOL.grupo.add(barco);
   // alvo invisível para o clique: barco + prateleira
   const tam = caixa.getSize(new THREE.Vector3());
