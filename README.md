@@ -25,6 +25,7 @@ manifest.json       list of model parts
 quarto.part*.txt    the room model (.glb split into parts)
 v/                  Barra flyover video, seamless final loop, water masks
 cv/                 CV (PDF)
+fontes/             web fonts (JetBrains Mono, Inter) and their licences
 ```
 
 ## Credits
@@ -34,6 +35,7 @@ cv/                 CV (PDF)
 - Ukulele by yancharkin (itch.io, CC BY-SA 4.0)
 - Textures and plant from Poly Haven (CC0)
 - Map data © OpenStreetMap contributors (ODbL)
+- Fonts: JetBrains Mono and Inter (SIL Open Font License 1.1)
 
 ## License
 
